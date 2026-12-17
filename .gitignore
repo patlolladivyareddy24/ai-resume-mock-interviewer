@@ -1,6 +1,4 @@
-node_modules/
-.env
-venv/
+.venv/
 __pycache__/
-*.log
-.DS_Store
+*.pyc
+.env
