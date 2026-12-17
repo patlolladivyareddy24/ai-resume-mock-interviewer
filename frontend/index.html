@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Resume Mock Interviewer</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --border: #e2e8f0;
+      --danger: #dc2626;
+      --success: #16a34a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 780px;
+      margin: 32px auto;
+      padding: 0 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+    }
+    h1 { margin: 0 0 8px; font-size: 1.6rem; }
+    h2 { margin: 0 0 12px; font-size: 1.25rem; }
+    p.subtitle { margin: 0 0 20px; color: var(--muted); }
+    .hidden { display: none; }
+    .field { margin-bottom: 16px; }
+    label { display: block; font-weight: 600; margin-bottom: 6px; font-size: 0.92rem; }
+    input[type="text"], input[type="file"], select, textarea {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-family: inherit;
+    }
+    textarea { min-height: 120px; resize: vertical; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    button {
+      padding: 10px 18px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    button:hover { background: var(--primary-hover); }
+    button.secondary { background: #e2e8f0; color: var(--text); }
+    button.secondary:hover { background: #cbd5e1; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .error-box {
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #fef2f2;
+      color: var(--danger);
+      border: 1px solid #fecaca;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+    }
+    .chat-log {
+      max-height: 360px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #f1f5f9;
+      margin-bottom: 16px;
+    }
+    .msg {
+      max-width: 85%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.95rem;
+    }
+    .msg.interviewer { background: #ffffff; align-self: flex-start; border: 1px solid var(--border); }
+    .msg.candidate { background: var(--primary); color: #fff; align-self: flex-end; }
+    .progress { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+    .score-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 10px;
+      margin-bottom: 18px;
+    }
+    .score-value { font-size: 2rem; font-weight: 700; color: var(--primary); }
+    .grid-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .metric {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      text-align: center;
+    }
+    .metric .label { font-size: 0.85rem; color: var(--muted); }
+    .metric .val { font-size: 1.3rem; font-weight: 700; margin-top: 4px; }
+    .review-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+    .review-item .q { font-weight: 600; margin-bottom: 6px; }
+    .review-item .a { color: var(--muted); font-size: 0.92rem; margin-bottom: 6px; }
+    .review-item .fb { font-size: 0.9rem; color: var(--success); }
+    .test-output {
+      margin-top: 16px;
+      padding: 12px;
+      border-radius: 8px;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: ui-monospace, monospace;
+      font-size: 0.85rem;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="error-box" class="error-box hidden" role="alert"></div>
+
+    <section id="screen-setup" class="card">
+      <h1>AI Resume Mock Interviewer</h1>
+      <p class="subtitle">Upload your resume or paste its text to start a tailored practice interview.</p>
+
+      <div class="field">
+        <label for="resume-file">Upload Resume (PDF or TXT)</label>
+        <input id="resume-file" type="file" accept=".pdf,.txt">
+      </div>
+
+      <div class="field">
+        <label for="resume-text">Or Paste Resume Text</label>
+        <textarea id="resume-text" placeholder="Paste your skills, projects, and work experience here..."></textarea>
+      </div>
+
+      <div class="field">
+        <label for="role-input">Target Role</label>
+        <input id="role-input" type="text" placeholder="e.g. Backend Developer">
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="level-select">Experience Level</label>
+          <select id="level-select">
+            <option value="Junior">Junior</option>
+            <option value="Mid" selected>Mid</option>
+            <option value="Senior">Senior</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="focus-select">Interview Focus</label>
+          <select id="focus-select">
+            <option value="Mixed" selected>Mixed</option>
+            <option value="Technical">Technical</option>
+            <option value="Behavioural">Behavioural</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="start-btn" type="button">Start Interview</button>
+        <button id="run-tests-btn" type="button" class="secondary">Run Self-Tests</button>
+      </div>
+      <div id="test-output" class="test-output hidden"></div>
+    </section>
+
+    <section id="screen-interview" class="card hidden">
+      <div class="progress" id="progress-label">Question 1 of 5</div>
+      <div id="chat-log" class="chat-log"></div>
+
+      <div class="field">
+        <label for="answer-input">Your Answer</label>
+        <textarea id="answer-input" placeholder="Type your response or use voice capture..."></textarea>
+      </div>
+
+      <div class="actions">
+        <button id="submit-answer-btn" type="button">Submit Answer</button>
+        <button id="voice-btn" type="button" class="secondary">Speak Answer</button>
+        <button id="speak-q-btn" type="button" class="secondary">Read Question Aloud</button>
+        <button id="abort-btn" type="button" class="secondary">Reset</button>
+      </div>
+    </section>
+
+    <section id="screen-scorecard" class="card hidden">
+      <h2>Interview Scorecard</h2>
+      <div class="score-banner">
+        <div>
+          <div style="font-weight: 600;" id="score-role">Target Role</div>
+          <div style="color: var(--muted); font-size: 0.9rem;" id="score-summary">Summary</div>
+        </div>
+        <div class="score-value" id="overall-score">0/10</div>
+      </div>
+
+      <div class="grid-metrics">
+        <div class="metric">
+          <div class="label">Clarity</div>
+          <div class="val" id="metric-clarity">0</div>
+        </div>
+        <div class="metric">
+          <div class="label">Relevance</div>
+          <div class="val" id="metric-relevance">0</div>
+        </div>
+        <div class="metric">
+          <div class="label">Depth</div>
+          <div class="val" id="metric-depth">0</div>
+        </div>
+      </div>
+
+      <div id="review-list"></div>
+
+      <div class="actions" style="margin-top: 16px;">
+        <button id="restart-btn" type="button">Start New Interview</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const KNOWN_SKILLS = [
+      "javascript", "typescript", "python", "java", "react", "node", "nodejs",
+      "express", "fastapi", "sql", "postgresql", "mongodb", "redis", "docker",
+      "kubernetes", "aws", "git", "rest", "graphql", "html", "css", "linux"
+    ];
+
+    /**
+     * Creates a fresh interview session state object.
+     * @returns {{resumeText: string, role: string, level: string, focus: string, keywords: string[], questions: string[], answers: string[], currentIndex: number, scorecard: object|null}}
+     */
+    function createInitialState() {
+      return {
+        resumeText: "",
+        role: "",
+        level: "Mid",
+        focus: "Mixed",
+        keywords: [],
+        questions: [],
+        answers: [],
+        currentIndex: 0,
+        scorecard: null
+      };
+    }
+
+    /**
+     * Reads optional initial interview configuration from URL query parameters.
+     * @param {string} search
+     * @returns {{role: string, level: string, focus: string}}
+     */
+    function readUrlConfig(search) {
+      const params = new URLSearchParams(search);
+      return {
+        role: params.get("role") || "",
+        level: params.get("level") || "Mid",
+        focus: params.get("focus") || "Mixed"
+      };
+    }
+
+    /**
+     * Validates setup inputs in a single centralized place.
+     * @param {string} resumeText
+     * @param {string} role
+     * @returns {{valid: boolean, error: string}}
+     */
+    function validateSetupInput(resumeText, role) {
+      if (!resumeText || resumeText.trim().length < 20) {
+        return { valid: false, error: "Please upload or paste at least 20 characters of resume text." };
+      }
+      if (!role || role.trim().length < 2) {
+        return { valid: false, error: "Please enter a target role." };
+      }
+      return { valid: true, error: "" };
+    }
+
+    /**
+     * Validates a candidate answer before recording it.
+     * @param {string} answerText
+     * @returns {{valid: boolean, error: string}}
+     */
+    function validateAnswer(answerText) {
+      if (!answerText || answerText.trim().length < 5) {
+        return { valid: false, error: "Please enter an answer of at least 5 characters." };
+      }
+      return { valid: true, error: "" };
+    }
+
+    /**
+     * Extracts plain text from a TXT or PDF file.
+     * @param {File} file
+     * @returns {Promise<string>}
+     */
+    async function extractTextFromFile(file) {
+      if (file.type === "text/plain" || file.name.toLowerCase().endsWith(".txt")) {
+        return await file.text();
+      }
+      if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+        const buffer = await file.arrayBuffer();
+        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+        const pages = [];
+        for (let i = 1; i <= pdf.numPages; i += 1) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          pages.push(content.items.map((item) => item.str).join(" "));
+        }
+        return pages.join("\n");
+      }
+      throw new Error("Unsupported file type. Please upload a PDF or TXT file.");
+    }
+
+    /**
+     * Extracts matching technical skills from resume text.
+     * @param {string} resumeText
+     * @returns {string[]}
+     */
+    function extractKeywords(resumeText) {
+      const normalized = resumeText.toLowerCase();
+      return KNOWN_SKILLS.filter((skill) => {
+        const pattern = new RegExp(`\\b${skill}\\b`, "i");
+        return pattern.test(normalized);
+      });
+    }
+
+    /**
+     * Builds tailored interview questions based on extracted skills, role, level, and focus.
+     * @param {string[]} keywords
+     * @param {string} role
+     * @param {string} level
+     * @param {string} focus
+     * @returns {string[]}
+     */
+    function buildInterviewQuestions(keywords, role, level, focus) {
+      const primarySkill = keywords[0] || "your core tech stack";
+      const secondarySkill = keywords[1] || "system design";
+      const technical = [
+        `For a ${level} ${role} role, how have you used ${primarySkill} in a real project, and what trade-offs did you make?`,
+        `Walk me through a tricky bug or performance bottleneck you solved involving ${secondarySkill}.`,
+        `How would you design a scalable and maintainable solution using ${primarySkill} for high traffic?`
+      ];
+      const behavioural = [
+        `Tell me about a time you disagreed with a teammate on a technical decision and how you resolved it.`,
+        `Describe a project from your resume that you are most proud of and how you measured its impact.`
+      ];
+      if (focus === "Technical") {
+        return [...technical, `How do you write reliable automated tests when working with ${primarySkill}?`];
+      }
+      if (focus === "Behavioural") {
+        return [...behavioural, `Tell me about a tight deadline you faced as a ${role} and how you handled priorities.`];
+      }
+      return [technical[0], technical[1], behavioural[0], technical[2], behavioural[1]];
+    }
+
+    /**
+     * Records an answer into state and returns the updated state copy.
+     * @param {object} state
+     * @param {string} answerText
+     * @returns {object}
+     */
+    function recordAnswer(state, answerText) {
+      return {
+        ...state,
+        answers: [...state.answers, answerText.trim()],
+        currentIndex: state.currentIndex + 1
+      };
+    }
+
+    /**
+     * Scores a single answer on clarity, relevance, and depth out of 10.
+     * @param {string} answerText
+     * @param {string[]} keywords
+     * @returns {{clarity: number, relevance: number, depth: number, overall: number, feedback: string}}
+     */
+    function scoreAnswer(answerText, keywords) {
+      const words = answerText.trim().split(/\s+/).filter(Boolean);
+      const wordCount = words.length;
+      const lower = answerText.toLowerCase();
+      const matched = keywords.filter((kw) => lower.includes(kw));
+      const clarity = Math.min(10, Math.max(3, Math.round(wordCount / 6)));
+      const relevance = Math.min(10, Math.max(4, 5 + matched.length * 2));
+      const depth = Math.min(10, Math.max(3, Math.round(wordCount / 8) + (/\d/.test(answerText) ? 2 : 0)));
+      const overall = Math.round(((clarity + relevance + depth) / 3) * 10) / 10;
+      const feedback = wordCount < 20
+        ? "Add more concrete detail and measurable outcomes."
+        : matched.length > 0
+          ? `Good mention of ${matched.join(", ")}. Keep linking answers to impact.`
+          : "Clear structure. Try referencing specific tools or metrics from your resume.";
+      return { clarity, relevance, depth, overall, feedback };
+    }
+
+    /**
+     * Aggregates per-question scores into a final scorecard report.
+     * @param {object} state
+     * @returns {{role: string, overall: number, clarity: number, relevance: number, depth: number, items: object[]}}
+     */
+    function buildScorecard(state) {
+      const items = state.questions.map((question, idx) => {
+        const answer = state.answers[idx] || "";
+        const metrics = scoreAnswer(answer, state.keywords);
+        return { question, answer, ...metrics };
+      });
+      const count = items.length || 1;
+      const average = (key) => Math.round((items.reduce((sum, item) => sum + item[key], 0) / count) * 10) / 10;
+      return {
+        role: `${state.level} ${state.role}`,
+        overall: average("overall"),
+        clarity: average("clarity"),
+        relevance: average("relevance"),
+        depth: average("depth"),
+        items
+      };
+    }
+
+    /**
+     * Speaks text aloud using browser speech synthesis when available.
+     * @param {string} text
+     * @returns {void}
+     */
+    function speakText(text) {
+      if (!("speechSynthesis" in window)) {
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 1;
+      window.speechSynthesis.speak(utterance);
+    }
+
+    /**
+     * Starts browser speech recognition to capture a spoken answer.
+     * @param {(transcript: string) => void} onResult
+     * @param {(message: string) => void} onError
+     * @returns {void}
+     */
+    function startVoiceCapture(onResult, onError) {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        onError("Speech recognition is not supported in this browser.");
+        return;
+      }
+      const recognition = new SpeechRec();
+      recognition.lang = "en-IN";
+      recognition.interimResults = false;
+      recognition.onresult = (event) => {
+        const transcript = event.results[0][0].transcript;
+        onResult(transcript);
+      };
+      recognition.onerror = () => onError("Could not capture audio. Please try again or type your answer.");
+      recognition.start();
+    }
+
+    /**
+     * Displays one screen and hides the others.
+     * @param {string} screenId
+     * @returns {void}
+     */
+    function showScreen(screenId) {
+      ["screen-setup", "screen-interview", "screen-scorecard"].forEach((id) => {
+        document.getElementById(id).classList.toggle("hidden", id !== screenId);
+      });
+    }
+
+    /**
+     * Displays or clears the centralized error banner.
+     * @param {string} message
+     * @returns {void}
+     */
+    function renderError(message) {
+      const box = document.getElementById("error-box");
+      box.textContent = message;
+      box.classList.toggle("hidden", !message);
+    }
+
+    /**
+     * Appends a message bubble to the interview chat log.
+     * @param {"interviewer"|"candidate"} sender
+     * @param {string} text
+     * @returns {void}
+     */
+    function renderMessage(sender, text) {
+      const log = document.getElementById("chat-log");
+      const node = document.createElement("div");
+      node.className = `msg ${sender}`;
+      node.textContent = text;
+      log.appendChild(node);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    /**
+     * Renders the computed scorecard onto the results screen.
+     * @param {object} scorecard
+     * @returns {void}
+     */
+    function renderScorecard(scorecard) {
+      document.getElementById("score-role").textContent = scorecard.role;
+      document.getElementById("overall-score").textContent = `${scorecard.overall}/10`;
+      document.getElementById("score-summary").textContent =
+        scorecard.overall >= 7 ? "Strong performance with clear structure." : "Good baseline—add more specifics and metrics.";
+      document.getElementById("metric-clarity").textContent = `${scorecard.clarity}/10`;
+      document.getElementById("metric-relevance").textContent = `${scorecard.relevance}/10`;
+      document.getElementById("metric-depth").textContent = `${scorecard.depth}/10`;
+
+      const list = document.getElementById("review-list");
+      list.innerHTML = "";
+      scorecard.items.forEach((item, index) => {
+        const card = document.createElement("div");
+        card.className = "review-item";
+        card.innerHTML = `
+          <div class="q">Q${index + 1}: ${item.question} (${item.overall}/10)</div>
+          <div class="a">Your answer: ${item.answer}</div>
+          <div class="fb">${item.feedback}</div>
+        `;
+        list.appendChild(card);
+      });
+    }
+
+    /**
+     * Runs self-contained tests using strict equality checks and returns a report.
+     * @returns {{passed: number, failed: number, details: string[]}}
+     */
+    function runTests() {
+      const results = [];
+      const check = (name, actual, expected) => {
+        const ok = actual === expected;
+        results.push({ name, ok, actual, expected });
+      };
+
+      check("validateSetupInput rejects empty resume", validateSetupInput("", "Dev").valid, false);
+      check("validateSetupInput rejects empty role", validateSetupInput("Built APIs using Python and PostgreSQL.", "").valid, false);
+      check("validateSetupInput accepts valid input", validateSetupInput("Built APIs using Python and PostgreSQL.", "Backend Developer").valid, true);
+      check("validateAnswer rejects short answer", validateAnswer("no").valid, false);
+      check("extractKeywords finds python", extractKeywords("Experienced in Python and Docker").includes("python"), true);
+      check("extractKeywords finds docker", extractKeywords("Experienced in Python and Docker").includes("docker"), true);
+      check("buildInterviewQuestions respects Technical count", buildInterviewQuestions(["python"], "Dev", "Mid", "Technical").length, 4);
+      check("buildInterviewQuestions respects Behavioural count", buildInterviewQuestions(["python"], "Dev", "Mid", "Behavioural").length, 3);
+      check("recordAnswer increments index", recordAnswer(createInitialState(), "Sample answer").currentIndex, 1);
+
+      const sampleScore = scoreAnswer("I scaled a Python API by 40 percent using Redis caching.", ["python", "redis"]);
+      check("scoreAnswer returns valid relevance", sampleScore.relevance >= 7, true);
+
+      const passed = results.filter((r) => r.ok).length;
+      const failed = results.length - passed;
+      const details = results.map((r) => (r.ok ? `PASS: ${r.name}` : `FAIL: ${r.name} (got ${r.actual}, expected ${r.expected})`));
+      return { passed, failed, details };
+    }
+
+    let state = createInitialState();
+
+    /**
+     * Handles starting the interview from the setup screen.
+     * @returns {void}
+     */
+    function handleStartInterview() {
+      const resumeText = document.getElementById("resume-text").value;
+      const role = document.getElementById("role-input").value;
+      const level = document.getElementById("level-select").value;
+      const focus = document.getElementById("focus-select").value;
+
+      const validation = validateSetupInput(resumeText, role);
+      if (!validation.valid) {
+        renderError(validation.error);
+        return;
+      }
+
+      renderError("");
+      const keywords = extractKeywords(resumeText);
+      const questions = buildInterviewQuestions(keywords, role.trim(), level, focus);
+      state = { ...createInitialState(), resumeText, role: role.trim(), level, focus, keywords, questions };
+
+      document.getElementById("chat-log").innerHTML = "";
+      document.getElementById("progress-label").textContent = `Question 1 of ${questions.length}`;
+      renderMessage("interviewer", questions[0]);
+      showScreen("screen-interview");
+    }
+
+    /**
+     * Handles submitting an answer and advancing to the next question or scorecard.
+     * @returns {void}
+     */
+    function handleSubmitAnswer() {
+      const input = document.getElementById("answer-input");
+      const validation = validateAnswer(input.value);
+      if (!validation.valid) {
+        renderError(validation.error);
+        return;
+      }
+
+      renderError("");
+      renderMessage("candidate", input.value.trim());
+      state = recordAnswer(state, input.value);
+      input.value = "";
+
+      if (state.currentIndex < state.questions.length) {
+        document.getElementById("progress-label").textContent =
+          `Question ${state.currentIndex + 1} of ${state.questions.length}`;
+        renderMessage("interviewer", state.questions[state.currentIndex]);
+        return;
+      }
+
+      state.scorecard = buildScorecard(state);
+      renderScorecard(state.scorecard);
+      showScreen("screen-scorecard");
+    }
+
+    /**
+     * Resets session state and returns to the setup screen.
+     * @returns {void}
+     */
+    function handleReset() {
+      state = createInitialState();
+      renderError("");
+      showScreen("screen-setup");
+    }
+
+    /**
+     * Wires all event listeners and applies optional URL query configuration.
+     * @returns {void}
+     */
+    function initApp() {
+      const config = readUrlConfig(window.location.search);
+      if (config.role) {
+        document.getElementById("role-input").value = config.role;
+      }
+      document.getElementById("level-select").value = config.level;
+      document.getElementById("focus-select").value = config.focus;
+
+      document.getElementById("resume-file").addEventListener("change", async (event) => {
+        const file = event.target.files[0];
+        if (!file) {
+          return;
+        }
+        try {
+          const text = await extractTextFromFile(file);
+          document.getElementById("resume-text").value = text;
+          renderError("");
+        } catch (err) {
+          renderError(err.message);
+        }
+      });
+
+      document.getElementById("start-btn").addEventListener("click", handleStartInterview);
+      document.getElementById("submit-answer-btn").addEventListener("click", handleSubmitAnswer);
+      document.getElementById("abort-btn").addEventListener("click", handleReset);
+      document.getElementById("restart-btn").addEventListener("click", handleReset);
+
+      document.getElementById("speak-q-btn").addEventListener("click", () => {
+        const current = state.questions[state.currentIndex];
+        if (current) {
+          speakText(current);
+        }
+      });
+
+      document.getElementById("voice-btn").addEventListener("click", () => {
+        startVoiceCapture(
+          (transcript) => {
+            document.getElementById("answer-input").value = transcript;
+            renderError("");
+          },
+          renderError
+        );
+      });
+
+      document.getElementById("run-tests-btn").addEventListener("click", () => {
+        const report = runTests();
+        const output = document.getElementById("test-output");
+        output.textContent = `${report.details.join("\n")}\n\nSummary: ${report.passed} passed, ${report.failed} failed`;
+        output.classList.remove("hidden");
+      });
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
